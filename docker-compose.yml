@@ -1,0 +1,18 @@
+version: "3.9"
+
+services:
+  aid-api:
+    build: .
+    container_name: aid_api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      # БД и логи сохраняются между перезапусками
+      - ./data/storage:/app/data/storage
+      - ./logs:/app/logs
+    environment:
+      # Путь к libclang внутри контейнера (Linux)
+      CLANG_PATH: /usr/lib/llvm-14/lib/libclang.so.1
