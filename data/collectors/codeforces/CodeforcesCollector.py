@@ -3,6 +3,7 @@ from core.models import Submission
 from data.collectors.codeforces.CodeforcesRequest import CFRequests
 from utils.file_utils import code_type_definition, use_comments
 import sqlite3
+from data.repositories.contest_groups import save_group
 from core.config import DB_PATH
 from logger_config import get_logger
 
@@ -25,7 +26,7 @@ class CodeforcesCollector:
     def _request(self, contest_id : str, group_id : str ) -> list:
         cf = CFRequests(cf_key=self.cf_key, cf_secret=self.cf_secret)
         contest = cf.contest(cf)
-        data = contest.status(contestId_=contest_id, groupCode_=group_id, from_=None, count_=None, asManager_="true", includeSources_="true")
+        data = contest.status(contestId_=contest_id, groupCode_=group_id or None, from_=None, count_=None, asManager_="true", includeSources_="true")
         if data['status'] != 'OK':
             self.logger.warning(f"WARNING! CFRequest failrule with status: {data['status']}\n {data['comment']}")
             raise RuntimeError
@@ -98,10 +99,14 @@ class CodeforcesCollector:
             )
             """)
 
+            save_group(conn, contest_id, group_id)
             for sub in self.get_submissions():
                 cursor.execute("""
                                 INSERT OR IGNORE INTO submissions 
                                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                ON CONFLICT(id) DO UPDATE SET points = excluded.points
+                                WHERE submissions.contest_id = excluded.contest_id
+                                  AND excluded.points IS NOT NULL AND submissions.points IS NOT excluded.points
                                 """, (
                                 sub.solution_id,
                                 sub.contest_id,
@@ -115,6 +120,3 @@ class CodeforcesCollector:
                                 sub.verdict,
                                 sub.points
                                 ))
-            
-        
-    

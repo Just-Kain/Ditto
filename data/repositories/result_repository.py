@@ -29,14 +29,18 @@ class SimilarityResultRepository:
             cursor = conn.cursor()
             self._ensure_table(cursor)
             cursor.execute("DELETE FROM similarity_results")  # идемпотентность
-            cursor.executemany("""
-                INSERT INTO similarity_results
-                    (sub_id_a, sub_id_b, ast_score, differ, diff_score, delta_len)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """, [
-                (r.subID_a, r.subID_b, r.ast_score, r.differ, r.diff_score, r.delta_len)
-                for r in results
-            ])
+            self.append(cursor, results)
+
+    def append(self, cursor, results):
+        self._ensure_table(cursor)
+        cursor.executemany("""
+            INSERT INTO similarity_results
+                (sub_id_a, sub_id_b, ast_score, differ, diff_score, delta_len)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, [
+            (r.subID_a, r.subID_b, r.ast_score, r.differ, r.diff_score, r.delta_len)
+            for r in results
+        ])
 
     def fetch_all(self):
         with sqlite3.connect(self.db_path) as conn:

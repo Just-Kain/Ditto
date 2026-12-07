@@ -253,6 +253,7 @@ def run_api(host: str = "0.0.0.0", port: int = 8000) -> None:
         Panel(
             f"[bold green]REST API запущен[/bold green]\n"
             f"Адрес:        [cyan]http://{host}:{port}[/cyan]\n"
+            f"Проверка файлов: [cyan]http://localhost:{port}/[/cyan]\n"
             f"Документация: [cyan]http://localhost:{port}/docs[/cyan]",
             border_style="green",
             title="API Server",

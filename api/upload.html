@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Проверка решений · Ditto</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f3f5f2; color: #172f29; font: 16px/1.5 "Segoe UI", sans-serif }
+header { background: #173c34; color: white; padding: 14px max(5vw, calc((100vw - 760px)/2)); font-size: 22px; font-weight: 700 }
+main { max-width: 760px; margin: 48px auto; padding: 0 20px }
+h1 { line-height: 1.15; font-size: clamp(30px,5vw,44px) }
+fieldset, article { background: white; border: 1px solid #cbd6cf; border-radius: 12px; padding: 24px; margin: 12px 0 }
+label { display: block; font-weight: 600; margin-bottom: 18px }
+select, input { display: block; width: 100%; padding: 10px; margin-top: 5px; font: inherit; border: 1px solid #82988d; border-radius: 5px }
+button { background: #21614e; color: white; font: inherit; font-weight: 600; padding: 9px 22px; border: 0; border-radius: 6px; cursor: pointer }
+button:disabled { opacity: .5; cursor: default }
+a { color: #175641 } h3 { margin: 0; overflow-wrap: anywhere }
+</style>
+<header>Ditto</header>
+<main>
+<nav><a href="/overview">Общий прогон и сходство решений →</a></nav>
+<h1>Проверка решений</h1>
+<p id="status" role="status">Загружаем список задач…</p>
+<form id="upload">
+<fieldset disabled>
+<label>Контест<select id="contest" required></select></label>
+<label>Задача<select id="problem" required></select></label>
+<label>Файлы решений<input id="files" type="file" multiple required accept=".py,.pyw,.cpp,.cc,.cxx,.c"></label>
+<button>Проверить</button>
+</fieldset>
+</form>
+<section id="results" aria-live="polite"></section>
+<p><a href="/docs">Документация API</a></p>
+</main>
+<script>
+const form = document.querySelector('#upload');
+const controls = form.querySelector('fieldset');
+const contest = document.querySelector('#contest');
+const problem = document.querySelector('#problem');
+const files = document.querySelector('#files');
+const statusLine = document.querySelector('#status');
+const results = document.querySelector('#results');
+let problems = [];
+
+async function request(url, options) {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(typeof error.detail === 'string' ? error.detail : 'Ошибка HTTP ' + response.status);
+    }
+    return response.json();
+}
+
+function showProblems() {
+    problem.replaceChildren();
+    for (const item of problems.filter(p => String(p.contest) === contest.value)) {
+        const label = item.index === item.name ? item.name : item.index + ' — ' + item.name;
+        problem.add(new Option(label, item.index));
+    }
+}
+
+async function load() {
+    const data = await request('/problems');
+    problems = data.problems;
+    for (const id of new Set(problems.map(p => String(p.contest)))) {
+        contest.add(new Option(id === '0' ? 'Локальные решения' : id, id));
+    }
+    if (!problems.length) {
+        statusLine.textContent = 'Пока нет сохранённых решений. Загрузите контест и обновите страницу.';
+        return;
+    }
+    if ([...contest.options].some(o => o.value === data.current_contest)) contest.value = data.current_contest;
+    showProblems();
+    controls.disabled = false;
+    statusLine.textContent = 'Выберите задачу и файлы Python или C++ для сравнения.';
+}
+
+function addText(parent, tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    parent.append(node);
+    return node;
+}
+
+contest.addEventListener('change', showProblems);
+form.addEventListener('submit', async event => {
+    event.preventDefault();
+    controls.disabled = true;
+    results.replaceChildren();
+    const uploaded = [];
+    const batch = [...files.files];
+    try {
+        for (const [i, file] of batch.entries()) {
+            statusLine.textContent = 'Проверяем ' + (i + 1) + ' из ' + batch.length + '…';
+            const card = document.createElement('article');
+            results.append(card);
+            addText(card, 'h3', file.name);
+            try {
+                const query = new URLSearchParams({contest_id: contest.value, problem_name: problem.value, filename: file.name});
+                const result = await request('/solution/file?' + query, {
+                    method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: file
+                });
+                addText(card, 'p', result.compared === undefined ? result.message : 'Выполнено сравнений: ' + result.compared);
+                uploaded.push({id: result.new_submission_id, card});
+            } catch (error) { addText(card, 'p', error.message); }
+        }
+        if (uploaded.length) {
+            const report = await request('/report/json');
+            for (const {id, card} of uploaded) {
+                const pairs = report.pairs.filter(p => p.sub_id_a === id || p.sub_id_b === id);
+                if (!pairs.length) addText(card, 'p', 'Совпадений в отчёте при текущем пороге нет.');
+                else {
+                    const list = document.createElement('ul');
+                    card.append(list);
+                    for (const p of pairs) {
+                        const author = p.sub_id_a === id ? p.author_b : p.author_a;
+                        const otherId = p.sub_id_a === id ? p.sub_id_b : p.sub_id_a;
+                        const item = addText(list, 'li', '');
+                        const link = addText(item, 'a', author + ' (#' + otherId + ')');
+                        const url = p.sub_id_a === id ? p.url_b : p.url_a;
+                        link.href = url.startsWith('local://') ? '/solutions/' + otherId + '/source' : url;
+                        link.target = '_blank';
+                        link.rel = 'noopener';
+                        item.append(' — ' + (100 * p.score).toFixed(1) + '% сходства');
+                    }
+                }
+            }
+        }
+        statusLine.textContent = 'Успешно проверено файлов: ' + uploaded.length + ' из ' + batch.length + '.';
+    } catch (error) {
+        statusLine.textContent = 'Не удалось получить отчёт: ' + error.message;
+    } finally { controls.disabled = false; }
+});
+load().catch(error => { statusLine.textContent = 'Не удалось загрузить задачи: ' + error.message; });
+</script>
+</html>

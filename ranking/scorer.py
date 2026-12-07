@@ -5,6 +5,8 @@ from core.models import Candidate, SimilarityResult
 class Ranker:
     def rate(self, results):
         
+        if not results:
+            return []
         features = np.array([r.to_list_features() for r in results])
         weights = np.array([0.80, 0.15, 0.05])
         coef = 1 / (weights[1] + weights[2])
@@ -20,5 +22,3 @@ class Ranker:
             candidates.append(cand)
         
         return candidates
-        
-        

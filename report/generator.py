@@ -16,6 +16,7 @@ from rich.text import Text
 from rich import box
 from rich.columns import Columns
 
+from data.repositories.contest_groups import load_groups
 from core.config import DB_PATH
 from logger_config import get_logger
 
@@ -34,7 +35,7 @@ def submission_url(contest_id: int, sub_id: int, group_id: str = "") -> str:
     С группой:  https://codeforces.com/group/{group_id}/contest/{contest_id}/submission/{sub_id}
     Локально:   local://submission/{sub_id}
     """
-    if not contest_id:
+    if not contest_id or sub_id < 0:
         return f"local://submission/{sub_id}"
     if group_id:
         return (
@@ -76,6 +77,7 @@ class ReportGenerator:
     ):
         self.db_path    = db_path
         self.threshold  = threshold
+        self.groups = {}
         self.group_id   = group_id
         self.contest_id = contest_id
         self.logger     = get_logger(__name__)
@@ -127,6 +129,7 @@ class ReportGenerator:
         Только записи с непустым именем автора (организаторы исключены).
         """
         with sqlite3.connect(self.db_path) as conn:
+            self.groups = load_groups(conn)
             cur = conn.cursor()
             cur.execute("""
                 SELECT id, contest_id, author_name, points
@@ -150,7 +153,8 @@ class ReportGenerator:
             return cur.fetchall()
 
     def _url(self, contest_id: int, sub_id: int) -> str:
-        return submission_url(contest_id, sub_id, self.group_id)
+        group = self.groups.get(contest_id, self.group_id if str(contest_id) == str(self.contest_id) else "")
+        return submission_url(contest_id, sub_id, group)
 
     def _rich_cell(self, sub_id: int, author: str, points, contest_id: int) -> str:
         """

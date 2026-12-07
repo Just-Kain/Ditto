@@ -26,13 +26,17 @@ class SimilarityCandidateRepository:
             cursor = conn.cursor()
             self._ensure_table(cursor)
             cursor.execute("DELETE FROM candidate")  # идемпотентность
-            cursor.executemany("""
-                INSERT INTO candidate (sub_id_a, sub_id_b, score)
-                VALUES (?, ?, ?)
-            """, [
-                (c.subID_a, c.subID_b, c.score)
-                for c in candidates
-            ])
+            self.append(cursor, candidates)
+
+    def append(self, cursor, candidates):
+        self._ensure_table(cursor)
+        cursor.executemany("""
+            INSERT INTO candidate (sub_id_a, sub_id_b, score)
+            VALUES (?, ?, ?)
+        """, [
+            (c.subID_a, c.subID_b, c.score)
+            for c in candidates
+        ])
 
     def fetch_all(self, threshold: float = 0.0):
         """Вернуть всех кандидатов выше порога, отсортированных по score убыванию."""

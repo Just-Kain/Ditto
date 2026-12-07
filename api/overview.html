@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Общий прогон · Ditto</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#19352e;font:16px/1.5 "Segoe UI",sans-serif}header{background:#173c34;color:white;padding:16px max(5vw,calc((100vw - 1140px)/2));display:flex;align-items:center;justify-content:space-between}header b{font-size:23px}header a{color:white}main{max-width:1180px;margin:36px auto;padding:0 20px}h1{font-size:clamp(30px,5vw,44px);margin:0}section,fieldset{background:white;border:1px solid #cbd6cf;border-radius:12px;padding:20px;margin:18px 0;min-width:0}fieldset,.actions,.pager{display:flex;flex-wrap:wrap;align-items:end;gap:12px}label{font-weight:600}select,input,button{padding:8px 12px;border-radius:6px;border:1px solid #9cad9f;font:inherit;background:white;color:inherit}select,input{display:block;max-width:100%}button{cursor:pointer}button.primary{background:#21614e;color:white}button:disabled{opacity:.5;cursor:default}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:8px;border-bottom:1px solid #dfe6e0;white-space:nowrap}th{font-size:.9em;color:#475d54}.scroll{overflow-x:auto}.yes{color:#176047;font-weight:bold}.pager{margin-top:12px;align-items:center}h2{margin:0 0 12px}p{margin:10px 0}
+#pairs td:last-child { white-space: pre-line; min-width: 22ch; overflow-wrap: anywhere }
+dialog{border:1px solid #9cad9f;border-radius:12px;padding:24px;width:min(460px,90vw);color:inherit}dialog::backdrop{background:#122c2366}dialog input{width:100%;margin-bottom:12px}progress{accent-color:#21614e}
+.pick {display:inline-flex;align-items:center;gap:6px}
+.pick input {width:16px;height:16px;cursor:pointer}
+#reportDialog {width:min(780px,94vw)}
+#reportText {white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto}
+</style>
+<header><b>Ditto</b><a href="/">Загрузить решения</a></header>
+<main><h1>Общий прогон</h1>
+<p>Сравнение всех сохранённых решений внутри каждого контеста, задачи и языка.</p>
+<div class="actions"><button id="run" class="primary" disabled>Запустить прогон</button><span id="status" role="status"></span></div>
+<div id="runProgress" hidden><label for="stageBar" id="stageLabel"></label>
+<progress id="stageBar" max="5" value="0" style="width:min(100%,520px)"></progress></div>
+<dialog id="runDialog"><form id="runForm"><h2>Прогон Codeforces</h2>
+<label>Ссылка на контест или его ID<input id="cfContest" required></label>
+<label>Код группы, если вводите ID<input id="cfGroup" pattern="[A-Za-z0-9]*"></label>
+<p id="credentialHint"></p>
+<label>API key<input id="cfKey" type="password" autocomplete="off"></label>
+<label>API secret<input id="cfSecret" type="password" autocomplete="off"></label>
+<p id="runError" role="alert"></p>
+<div class="actions"><button type="submit" class="primary" id="submitRun">Начать прогон</button><button type="button" id="cancelRun">Отмена</button></div>
+</form></dialog>
+<details><summary>Привязать контест к группе</summary>
+<form id="groupForm"><label>Ссылка на групповой контест или посылку Codeforces<input type="url" required id="groupUrl" style="width:min(100%,660px)"></label>
+<button>Выбрать контест и сохранить группу</button> <span id="groupStatus" role="status"></span></form></details>
+<fieldset><legend>Фильтры</legend>
+<label>Контест<select id="contest"></select></label><label>Задача<select id="problem"></select></label>
+<label>Язык<select id="language"></select></label><label>Автор или ID<input id="search" type="search"></label>
+<label>Минимум баллов хотя бы у одного решения<input id="minPoints" type="number" step="any" placeholder="Без ограничения"></label>
+<label>Порог сходства, %<input id="threshold" type="number" min="0" max="100" step="any" value="75" required></label>
+<label>Исходный код<select id="identical"><option value="">Все пары</option><option value="yes">Только одинаковые решения</option><option value="no">Только различающиеся</option></select></label>
+<label>Прохождение порога<select id="visibility"><option value="">Все</option><option value="yes" selected>Попадают</option><option value="no">Не попадают</option></select></label>
+</fieldset>
+<p>Порог на этой странице действует для предпросмотра. В группы входят пары разных авторов со сходством не ниже порога. Состав ручного отчёта определяется галочками.</p>
+<div class="actions"><button id="reviewReport" type="button">Отчёт по отмеченным (0)</button><button id="sendHost" disabled>Отправить отметки всем</button><span id="selectionStatus" role="status">Отметьте решения галочками рядом с номерами.</span></div>
+<dialog id="reportDialog"><h2 id="reportTitle">Отчёт по отмеченным решениям</h2><pre id="reportText"></pre>
+<div class="actions"><button class="primary" id="downloadWord">Скачать Word</button><button id="downloadReport">Скачать TXT</button><button id="closeReport">Закрыть</button></div></dialog>
+<section><h2>Группы похожих решений</h2><div class="scroll"><table><thead><tr><th>Ведущее решение</th><th>Баллы</th><th>Похожее решение</th><th>Баллы</th><th>Задача</th><th>Исходный код</th><th>Сходство</th><th>При выбранном пороге</th><th>Участники и школы</th></tr></thead><tbody id="pairs"></tbody></table></div><div class="pager" id="pairPager"></div></section>
+<section id="belowSection" hidden><h2>Пары ниже порога</h2><div class="scroll"><table><thead><tr><th>Первое решение</th><th>Баллы</th><th>Второе решение</th><th>Баллы</th><th>Задача</th><th>Исходный код</th><th>Сходство</th><th>При выбранном пороге</th><th>Участники и школы</th></tr></thead><tbody id="belowPairs"></tbody></table></div><div class="pager" id="belowPager"></div></section>
+<section><h2>Все решения</h2><div class="scroll"><table><thead><tr><th>ID</th><th>Автор</th><th>Контест</th><th>Задача</th><th>Язык</th><th>Баллы</th><th>Видимых пар / всего</th><th>Исходник</th></tr></thead><tbody id="solutions"></tbody></table></div><div class="pager" id="solutionPager"></div></section>
+</main><script>
+const el = id => document.getElementById(id);
+let data = {solutions: [], pairs: []};
+let pairPage = 0, solutionPage = 0, belowPage = 0;
+const pageSize = 50;
+const task = s => s.problem_index === s.problem_name ? s.problem_name : s.problem_index + ' — ' + s.problem_name;
+const author = s => (s.author_name || 'Без автора') + ' (#' + s.id + ')';
+
+function solutionLink(solution, label, url = solution.url) {
+    const link = document.createElement('a');
+    link.href = url;
+    link.textContent = label;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    return link;
+}
+
+const selectionKey = 'ditto.report.solutionIds';
+function readSelection() {
+    try {
+        const ids = JSON.parse(localStorage.getItem(selectionKey) || '[]');
+        return new Set(Array.isArray(ids) ? ids.filter(Number.isSafeInteger) : []);
+    } catch { return new Set(); }
+}
+let picked = readSelection();
+let received = new Set();
+
+let sending = false;
+const isPicked = id => picked.has(id) || received.has(id);
+function syncSelection() {
+    const total = data.solutions.filter(s => isPicked(s.id)).length;
+    el('reviewReport').textContent = 'Отчёт по отмеченным (' + total + ')';
+    el('reviewReport').disabled = total === 0;
+    el('sendHost').disabled = sending || !data.solutions.some(s => picked.has(s.id) && !received.has(s.id));
+    for (const box of document.querySelectorAll('.pick input')) updateBox(box);
+}
+function updateBox(box) {
+    const id = Number(box.dataset.id);
+    box.checked = isPicked(id);
+
+    box.title = received.has(id) ? 'Общая отметка' : 'Личная отметка до отправки';
+}
+function forgetPublished(ids) {
+    picked = readSelection();
+    let changed = false;
+    for (const id of ids) if (picked.delete(id)) changed = true;
+    if (changed) localStorage.setItem(selectionKey,JSON.stringify([...picked]));
+}
+function pickLink(solution) {
+    const cell = document.createElement('span');
+    cell.className = 'pick';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.dataset.id = solution.id;
+    updateBox(box);
+    box.setAttribute('aria-label','Включить решение ' + solution.id + ' в отчёт');
+    box.onchange = async () => {
+        picked = readSelection();
+        const checked = box.checked;
+        if (!checked && received.has(solution.id)) {
+            try {
+                await request('/report/shared/'+solution.id, {method:'DELETE'});
+                received.delete(solution.id);
+            } catch (e) {
+                el('selectionStatus').textContent = 'Не удалось снять отметку: ' + e.message;
+                syncSelection();
+                return;
+            }
+        }
+        if (checked) picked.add(solution.id);
+        else picked.delete(solution.id);
+        try {
+            localStorage.setItem(selectionKey,JSON.stringify([...picked]));
+            el('selectionStatus').textContent = 'Выбор обновлён.';
+        } catch {
+            picked = readSelection();
+            el('selectionStatus').textContent = 'Браузер не смог сохранить выбор.';
+        }
+        syncSelection();
+    };
+    cell.append(box,solutionLink(solution,String(solution.id)));
+    return cell;
+}
+let reportIds = [];
+function selectedReport(selection) {
+    const selected = data.solutions.filter(s => selection.has(s.id));
+    const lines = [el('reportTitle').textContent, '', 'Решения (' + selected.length + ')'];
+    for (const s of selected) {
+        lines.push('#' + s.id + ' · ' + (s.author_name || 'Без автора') + ' · контест ' + s.contest_id +
+            ' · ' + task(s) + ' · ' + s.language + ' · баллы: ' + (s.points ?? '—'), new URL(s.url,location.href).href, '');
+    }
+    const pairs = data.pairs.filter(([a,b]) => selection.has(a) && selection.has(b));
+    lines.push('Сравнения между отмеченными решениями (' + pairs.length + ')');
+    for (const [a,b,score] of pairs) lines.push('#' + a + ' и #' + b + ' — ' + (score*100).toLocaleString('ru',{maximumFractionDigits:4}) + '% сходства');
+    return lines.join('\n');
+}
+function openReport(ids, title) {
+    reportIds = ids;
+    el('reportTitle').textContent = title;
+    el('reportText').textContent = selectedReport(new Set(ids));
+    el('reportDialog').showModal();
+}
+const localReportIds = () => data.solutions.filter(s => isPicked(s.id)).map(s => s.id);
+el('reviewReport').onclick = () => openReport(localReportIds(), 'Отчёт по отмеченным решениям');
+el('sendHost').onclick = async () => {
+    const ids = localReportIds().filter(id => !received.has(id));
+    if (!ids.length || sending) return;
+    sending = true;
+    el('sendHost').disabled = true;
+    try {
+        const result = await request('/report/shared',{method:'POST',
+            headers:{'Content-Type':'application/json'},body:JSON.stringify(ids)});
+        for (const id of ids) received.add(id);
+        forgetPublished(ids);
+        el('selectionStatus').textContent = 'Отправлено всем: ' + result.received + '. Новых: ' + result.added + '.';
+    } catch (e) { el('selectionStatus').textContent = 'Не удалось отправить: ' + e.message; }
+    finally { sending = false; syncSelection(); }
+};
+async function followHostSelection() {
+    try {
+        const {ids} = await request('/report/host-selection');
+
+        forgetPublished(ids);
+        const changed = ids.length !== received.size || ids.some(id => !received.has(id));
+        if (changed) {
+
+            const known = new Set(data.solutions.map(s => s.id));
+            if (ids.some(id => !known.has(id))) await load(false);
+            received = new Set(ids);
+            syncSelection();
+            el('selectionStatus').textContent = 'В общем списке решений: ' + ids.length + '.';
+            if (el('reportDialog').open) {
+                reportIds = localReportIds();
+                el('reportText').textContent = selectedReport(new Set(reportIds));
+            }
+        }
+    } catch (e) { el('selectionStatus').textContent = 'Ошибка синхронизации: ' + e.message; }
+    setTimeout(followHostSelection, 3000);
+}
+el('closeReport').onclick = () => el('reportDialog').close();
+el('downloadWord').onclick = async () => {
+    const button = el('downloadWord');
+    button.disabled = true;
+    try {
+        const ids = reportIds;
+        if (!el('threshold').reportValidity()) return;
+        const threshold = el('threshold').valueAsNumber / 100;
+        const response = await fetch('/report/docx?threshold=' + threshold, {method:'POST',
+            headers:{'Content-Type':'application/json'},body:JSON.stringify(ids)});
+        if (!response.ok) throw new Error((await response.json()).detail || 'Ошибка выгрузки');
+        const url = URL.createObjectURL(await response.blob());
+        const link = document.createElement('a');
+        link.href = url; link.download = 'Протокол проверки решений.docx'; link.click();
+        setTimeout(() => URL.revokeObjectURL(url),1000);
+    } catch (e) { alert('Не удалось скачать протокол: '+e.message); }
+    finally { button.disabled = false; }
+};
+el('downloadReport').onclick = () => {
+    const url = URL.createObjectURL(new Blob(['\uFEFF',el('reportText').textContent],{type:'text/plain;charset=utf-8'}));
+    const link = document.createElement('a');
+    link.href = url; link.download = 'ditto-selected.txt'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
+};
+window.addEventListener('storage', event => {
+    if (event.key === selectionKey || event.key === null) { picked = readSelection(); syncSelection(); }
+});
+
+function options(id, values) {
+    const field = el(id), prev = field.value;
+    field.replaceChildren(new Option('Все', ''));
+    for (const value of new Set(values)) field.add(new Option(value, value));
+    if ([...field.options].some(o => o.value === prev)) field.value = prev;
+}
+function table(id, pagerId, rows, page, setPage, drawRow, unit = '') {
+    const target = el(id), pager = el(pagerId);
+    target.replaceChildren(); pager.replaceChildren();
+    for (const entry of rows.slice(page * pageSize, (page + 1) * pageSize)) {
+        drawRow(target, entry);
+
+    }
+    const nav = (label, next, disabled) => {
+        const b = document.createElement('button');
+        b.textContent = label; b.disabled = disabled;
+        b.onclick = () => { setPage(next); render(); };
+        pager.append(b);
+    };
+    pager.append(rows.length ? (page * pageSize + 1) + '–' + Math.min(rows.length,(page+1)*pageSize) + ' из ' + rows.length + unit : 'Нет записей');
+    if (rows.length > pageSize) {
+        nav('Назад', page-1, page === 0);
+        nav('Далее', page+1, (page+1)*pageSize >= rows.length);
+    }
+}
+function drawGroup(target, group, grouped = true) {
+    for (const [i, [lead, child, score, reason, identical]] of group.entries()) {
+        const row = target.insertRow();
+        if (i === 0) {
+            for (const value of [pickLink(lead), lead.points ?? '—']) {
+                const cell = row.insertCell();
+                cell.rowSpan = group.length;
+                cell.style.verticalAlign = 'top';
+                cell.append(value);
+            }
+        }
+        const authors = (i === 0 ? (grouped ? 'Ведущий: ' : '1. ') + lead.author_name + '\n' : '') + child.author_name;
+        for (const value of [pickLink(child), child.points ?? '—', task(child),
+                identical ? 'Одинаковый' : 'Различается',
+                (score*100).toLocaleString('ru',{maximumFractionDigits:4})+'%', reason, authors]) {
+            row.insertCell().append(value);
+        }
+    }
+}
+
+function render() {
+    if (!el('threshold').validity.valid) { el('threshold').reportValidity(); return; }
+    const minPoints = el('minPoints');
+    if (!minPoints.validity.valid) { minPoints.reportValidity(); return; }
+    const minimum = minPoints.valueAsNumber;
+    const meetsMinimum = s => Number.isNaN(minimum) || (s.points != null && s.points >= minimum);
+    const selected = el('contest').value, filter = el('visibility').value;
+    const scoped = data.solutions.filter(s => !selected || String(s.contest_id) === selected);
+    options('problem', scoped.map(task));
+    const query = el('search').value.trim().toLowerCase();
+    const matches = s => (!selected || String(s.contest_id) === selected) &&
+        (!el('problem').value || task(s) === el('problem').value) &&
+        (!el('language').value || s.language === el('language').value) && author(s).toLowerCase().includes(query);
+    const visible = yes => !filter || (filter === 'yes') === yes;
+    const byId = new Map(data.solutions.map(s => [s.id,s]));
+    const counts = new Map(data.solutions.map(s => [s.id,[0,0]]));
+    const groups = new Map();
+    const below = [];
+    const cutoff = el('threshold').valueAsNumber / 100;
+    const codeFilter = el('identical').value;
+    for (const [a,b,score] of data.pairs) {
+        const x = byId.get(a), y = byId.get(b);
+        if (!x || !y || (!meetsMinimum(x) && !meetsMinimum(y))) continue;
+        const identical = x.code_group === y.code_group;
+        if (codeFilter && identical !== (codeFilter === 'yes')) continue;
+        const reason = score < cutoff ? 'Ниже порога' : 'Проходит порог';
+        const yes = reason === 'Проходит порог';
+        for (const id of [a,b]) { const c = counts.get(id); c[0] += Number(yes); c[1]++; }
+        if (visible(yes) && (matches(x) || matches(y))) {
+            if (!yes) {
+                below.push([x,y,score,reason,identical]);
+                continue;
+            }
+            if (!groups.has(a)) groups.set(a, []);
+            groups.get(a).push([x,y,score,reason,identical]);
+        }
+    }
+    table('pairs','pairPager',[...groups.values()],pairPage,p => pairPage=p,drawGroup,' групп');
+    el('belowSection').hidden = !below.length;
+    table('belowPairs','belowPager',below,belowPage,p => belowPage=p,(target,pair) => drawGroup(target,[pair],false));
+    const sols = scoped.filter(s => (meetsMinimum(s) || counts.get(s.id)[1] > 0) && matches(s) && (!codeFilter || counts.get(s.id)[1] > 0) && visible(counts.get(s.id)[0]>0));
+    table('solutions','solutionPager',sols,solutionPage,p => solutionPage=p,(target,s) => {
+        const row = target.insertRow();
+        for (const value of
+        [pickLink(s),s.author_name || 'Без автора',s.contest_id,task(s),s.language,s.points ?? '—',counts.get(s.id).join(' / '),solutionLink(s,'Открыть код','/solutions/'+s.id+'/source')]) row.insertCell().append(value);
+    });
+}
+async function request(path, options) {
+    const res = await fetch(path, options);
+    if (!res.ok) throw new Error((await res.json()).detail || 'Ошибка HTTP '+res.status);
+    return res.json();
+}
+async function load(initial) {
+    data = await request('/overview/data');
+    syncSelection();
+    options('contest',data.solutions.map(s => String(s.contest_id)));
+    options('language',data.solutions.map(s => s.language));
+    if (initial) el('threshold').value = Number((data.threshold*100).toFixed(10));
+    pairPage = solutionPage = belowPage = 0; render();
+    el('run').disabled = false;
+}
+function showProgress(state) {
+    const p = state.progress;
+    el('runProgress').hidden = !p;
+    if (!p) return;
+    const done = state.status === 'done';
+    el('stageBar').max = p.total;
+    el('stageBar').value = done ? p.total : Math.max(0,p.step-1);
+    el('stageLabel').textContent = done ? 'Прогон завершён · '+p.total+' из '+p.total+' этапов' :
+        (p.step ? 'Этап '+p.step+' из '+p.total+' · ' : '') + p.stage;
+}
+async function monitor(initial) {
+    try {
+        let state = await request('/status');
+        showProgress(state);
+        if (state.status === 'running') {
+            el('run').disabled = true;
+            el('status').textContent = 'Идёт проверка…';
+            do {
+                await new Promise(resolve => setTimeout(resolve,1500));
+                state = await request('/status');
+                showProgress(state);
+            } while (state.status === 'running');
+        }
+        await load(initial);
+        el('status').textContent = state.error || (data.solutions.length ?
+            'Сохранено решений: '+data.solutions.length+' · оценок сходства: '+data.pairs.length : 'Сначала загрузите решения.');
+    } catch (e) { el('status').textContent = e.message; el('run').disabled = false; }
+}
+el('groupForm').onsubmit = async event => {
+    event.preventDefault();
+    try {
+        const url = new URL(el('groupUrl').value.trim());
+        const match = url.pathname.match(/^\/group\/([A-Za-z0-9]+)\/contest\/(\d+)(?:\/submission\/\d+)?\/?$/);
+        if (url.hostname !== 'codeforces.com' || !match) throw new Error('Вставьте ссылку на групповой контест или посылку Codeforces.');
+        const [, group_id, contest_id] = match;
+        await request('/contest', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({group_id,contest_id})});
+        await load(false);
+        if ([...el('contest').options].some(o => o.value === contest_id)) el('contest').value = contest_id;
+        render();
+        el('groupStatus').textContent = 'Группа сохранена для контеста ' + contest_id + '.';
+    } catch (e) { el('groupStatus').textContent = e.message; }
+};
+el('run').onclick = async () => {
+    try {
+        const state = await request('/status');
+        if (state.status === 'running') { await monitor(false); return; }
+        el('cfContest').value = el('contest').value || state.contest_id;
+        el('cfGroup').value = el('cfContest').value === state.contest_id ? state.group_id : '';
+        el('cfKey').required = el('cfSecret').required = !state.credentials_configured;
+        el('credentialHint').textContent = state.credentials_configured ?
+            'Ключи уже настроены. Для их замены заполните оба поля.' : 'Укажите ключи Codeforces с доступом к исходникам контеста.';
+        el('runError').textContent = '';
+        el('runDialog').showModal();
+    } catch (e) { el('status').textContent = e.message; }
+};
+el('cancelRun').onclick = () => el('runDialog').close();
+el('runDialog').onclose = () => { el('cfKey').value = ''; el('cfSecret').value = ''; };
+el('cfContest').oninput = () => { el('cfGroup').value = ''; };
+el('runForm').onsubmit = async event => {
+    event.preventDefault();
+    const raw = el('cfContest').value.trim();
+    let contest_id = raw, group_id = el('cfGroup').value.trim();
+    el('submitRun').disabled = true;
+    try {
+        if (!/^\d+$/.test(raw)) {
+            const url = new URL(raw);
+            const match = url.pathname.match(/^\/(?:group\/([A-Za-z0-9]+)\/)?(?:contest|gym)\/(\d+)(?:\/submission\/\d+)?\/?$/);
+            if (url.hostname !== 'codeforces.com' || !match) throw new Error('Проверьте ссылку на контест Codeforces.');
+            group_id = match[1] || ''; contest_id = match[2];
+        }
+        const cf_key = el('cfKey').value.trim(), cf_secret = el('cfSecret').value.trim();
+        if (Boolean(cf_key) !== Boolean(cf_secret)) throw new Error('Для замены ключей заполните оба поля.');
+        await request('/start',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({contest_id,group_id,cf_key,cf_secret})});
+        el('runDialog').close();
+        el('run').disabled = true;
+        await monitor(false);
+    } catch (e) { el('runError').textContent=e.message; }
+    finally { el('submitRun').disabled=false; }
+};
+document.querySelector('fieldset').oninput = () => { pairPage=solutionPage=belowPage=0; render(); };
+monitor(true).then(followHostSelection);
+</script></html>

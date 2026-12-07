@@ -29,23 +29,33 @@ class Pipeline:
         self.report_generator = ReportGenerator(threshold=threshold)
         self.logger.info("initialization successful")
 
-    def run(self, contest_id: str, group_id: str):
+    def run(self, contest_id: str, group_id: str, on_stage=None):
         self.logger.info("start work with 'fetch_submissions'")
+        if on_stage:
+            on_stage("Загрузка решений из Codeforces")
         self.collector.fetch_submissions(contest_id, group_id)
 
         self.logger.info("collect ast")
+        if on_stage:
+            on_stage("Построение синтаксических деревьев")
         dirty_features = self.ast_parser.encode()
         with open("stage_save.pkl", "wb") as f:
             pickle.dump(dirty_features, f)
 
         self.logger.info("feature in extraction")
+        if on_stage:
+            on_stage("Извлечение признаков")
         features = self.feature_extractor.extract(dirty_features)
 
         self.logger.info("similarity extraction")
+        if on_stage:
+            on_stage("Сравнение решений")
         results = self.engine.extract(features)
         self.result_repo.save_many(results)
 
         self.logger.info("ranking")
+        if on_stage:
+            on_stage("Ранжирование и сохранение результатов")
         candidates = self.ranker.rate(results)
         self.rank_repo.save_many(candidates)
         self.logger.info("ranking done")

@@ -80,6 +80,5 @@ class CFRequests:
             
             url = self.parent.create_cf_query(methodName, params)
             self.last_url = url
-            response = requests.get(url)
+            response = requests.get(url, timeout=(10, 90))
             return response.json()
-    

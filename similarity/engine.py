@@ -68,6 +68,9 @@ class SimilarityEngine:
     def extract(self, features):
         results = []
 
+        with sqlite3.connect(DB_PATH) as conn:
+            authors = dict(conn.execute("SELECT id, TRIM(author_name) FROM submissions"))
+
         for problem in features.keys():
             
             
@@ -76,7 +79,11 @@ class SimilarityEngine:
                 self.logger.info(f"Start work on {lang} code") 
                 vectors = features[problem][lang]
                 
-                pairs = list(combinations(vectors, 2))
+                pairs = [(a, b) for a, b in combinations(vectors, 2)
+                         if authors.get(a.solution_id) and authors.get(b.solution_id)
+                         and authors[a.solution_id] != authors[b.solution_id]]
+                if not pairs:
+                    continue
                 
                 with Pool(cpu_count()) as pool:
                     sub_results = pool.map(compare_pair, pairs)
@@ -85,5 +92,3 @@ class SimilarityEngine:
 
         self.results = results
         return results
-    
-    
